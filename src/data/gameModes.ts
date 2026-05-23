@@ -1,0 +1,55 @@
+import type { GameMode } from '../types/game';
+
+export const gameModes: GameMode[] = [
+  {
+    id: 'draw-guess',
+    name: 'Draw & Guess',
+    description: 'Classic — one draws, everyone guesses',
+    icon: '🎨',
+    color: '#56a366',
+    minPlayers: 2,
+    maxPlayers: 8,
+    defaultSettings: {
+      roundTime: 80,
+      roundsCount: 3,
+      maxPlayers: 8,
+      wordDifficulty: 'medium',
+      hintsEnabled: true,
+      customWords: [],
+    },
+  },
+  {
+    id: 'quick-draw',
+    name: 'Quick Draw',
+    description: 'Fast-paced, short rounds, rapid guessing',
+    icon: '⚡',
+    color: '#ff9900',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultSettings: {
+      roundTime: 30,
+      roundsCount: 5,
+      maxPlayers: 6,
+      wordDifficulty: 'easy',
+      hintsEnabled: false,
+      customWords: [],
+    },
+  },
+  {
+    id: 'word-challenge',
+    name: 'Word Challenge',
+    description: 'Describe with words, no drawing allowed',
+    icon: '🧩',
+    color: '#7c3aed',
+    minPlayers: 3,
+    maxPlayers: 10,
+    defaultSettings: {
+      roundTime: 60,
+      roundsCount: 4,
+      maxPlayers: 10,
+      wordDifficulty: 'hard',
+      hintsEnabled: true,
+      customWords: [],
+    },
+  },
+];
