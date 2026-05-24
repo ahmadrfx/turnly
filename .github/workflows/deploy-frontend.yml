@@ -26,10 +26,9 @@ jobs:
         env:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
 
-      - uses: SamKirkland/FTP-Deploy-Action@4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: dist/
-          server-dir: ${{ secrets.FTP_DIR }}
+      - name: Deploy via FTP
+        run: |
+          sudo apt-get install -y lftp
+          lftp -e "set ftp:ssl-allow no; mirror -R dist/ ${{ secrets.FTP_DIR }}; quit" \
+            -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} \
+            ${{ secrets.FTP_SERVER }}
