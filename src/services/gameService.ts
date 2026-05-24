@@ -12,10 +12,7 @@ class GameService {
 
   async connect(serverUrl: string, sessionId: string): Promise<void> {
     this.connection = new signalR.HubConnectionBuilder()
-      .withUrl(`${serverUrl}/gamehub?sessionId=${sessionId}`, {
-        skipNegotiation: true,
-        transport: signalR.HttpTransportType.WebSockets,
-      })
+      .withUrl(`${serverUrl}/gamehub?sessionId=${sessionId}`)
       .withAutomaticReconnect()
       .configureLogging(signalR.LogLevel.Information)
       .build();
