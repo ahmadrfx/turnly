@@ -55,10 +55,20 @@ interface GameActions {
 
 const GameContext = createContext<(GameState & GameActions) | null>(null);
 
+function generateUUID(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 const SESSION_ID = (() => {
   const stored = sessionStorage.getItem('turnly_sessionId');
   if (stored) return stored;
-  const id = crypto.randomUUID();
+  const id = generateUUID();
   sessionStorage.setItem('turnly_sessionId', id);
   return id;
 })();
@@ -226,7 +236,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const createPlayer = (nickname: string, isDrawer = false): Player => ({
-    sessionId: crypto.randomUUID(),
+    sessionId: generateUUID(),
     nickname,
     score: 0,
     isConnected: true,
