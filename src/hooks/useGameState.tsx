@@ -107,12 +107,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
-      gameService.disconnect();
     };
   }, []);
 
   useEffect(() => {
     const unsubGameStarted = gameService.on('GameStarted', (data: any) => {
+      console.log('SignalR: GameStarted event received:', data);
       setState((s) => {
         const newPlayers = s.room?.players.map((p) => ({
           ...p,
@@ -216,6 +216,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
 
     const unsubRoomState = gameService.on('RoomState', (room: Room) => {
+      console.log('SignalR: RoomState event received:', room);
       setState((s) => ({
         ...s,
         room,
@@ -306,8 +307,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [isConnected]);
 
   const startGame = useCallback(async () => {
+    console.log('startGame triggered. isConnected:', isConnected);
     if (isConnected) {
-      await gameService.startGame();
+      try {
+        console.log('Invoking gameService.startGame()...');
+        await gameService.startGame();
+        console.log('gameService.startGame() invocation completed.');
+      } catch (err) {
+        console.error('Error in gameService.startGame():', err);
+      }
       return;
     }
 

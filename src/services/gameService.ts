@@ -11,6 +11,14 @@ class GameService {
   }
 
   async connect(serverUrl: string, sessionId: string): Promise<void> {
+    if (this.connection) {
+      if (this.connection.state === signalR.HubConnectionState.Connected ||
+          this.connection.state === signalR.HubConnectionState.Connecting ||
+          this.connection.state === signalR.HubConnectionState.Reconnecting) {
+        return;
+      }
+    }
+
     this.connection = new signalR.HubConnectionBuilder()
       .withUrl(`${serverUrl}/gamehub?sessionId=${sessionId}`)
       .withAutomaticReconnect()
