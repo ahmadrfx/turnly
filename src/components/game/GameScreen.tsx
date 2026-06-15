@@ -261,11 +261,12 @@ export default function GameScreen() {
               <button
                 type="submit"
                 disabled={isDrawer}
-                className="bg-[#56a366] text-white px-4 py-1.5 rounded-full text-xs font-bold uppercase
+                className="bg-[#56a366] text-white px-4 py-1.5 rounded-full text-xs font-bold
                   hover:bg-[#4a9158] transition-colors cursor-pointer disabled:opacity-40
                   border-b-[3px] border-[#3d7a4a] active:border-b-0 active:translate-y-[3px]"
               >
-                Send
+                <span className="md:hidden lg:block uppercase">Send</span>
+                <span className="hidden md:inline lg:hidden text-lg leading-none">✓</span>
               </button>
             </form>
           </div>
