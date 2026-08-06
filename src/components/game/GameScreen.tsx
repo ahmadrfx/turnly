@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useGame } from '../../hooks/useGameState';
 import type { Stroke } from '../../types/game';
 import PlayerScoreboard from './PlayerScoreboard';
@@ -10,8 +10,8 @@ const COLORS = ['#000', '#fff', '#e04040', '#56a366', '#2ea0d0', '#d0a020', '#ff
 const SIZES = [2, 4, 6, 10];
 
 export default function GameScreen() {
-  const { room, player, currentWord, currentRound, timeLeft, leaveRoom, endRound } = useGame();
-  const [seconds, setSeconds] = useState(timeLeft);
+  const { room, player, currentWord, wordLength, currentRound, roundEndsAt, leaveRoom, endRound } = useGame();
+  const [seconds, setSeconds] = useState(0);
   const [activeColor, setActiveColor] = useState('#000');
   const [activeSize, setActiveSize] = useState(4);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
@@ -79,23 +79,33 @@ export default function GameScreen() {
     setStrokes([]);
   };
 
+  // Timer: compute seconds from the server's deadline timestamp.
+  // All clients share the same deadline, so everyone's countdown stays in sync
+  // regardless of network latency, setInterval drift, or tab throttling.
+  const endRoundRef = useRef(endRound);
+  endRoundRef.current = endRound;
+
   useEffect(() => {
-    if (seconds <= 0 && timeLeft > 0) {
-      endRound();
+    if (roundEndsAt === null) {
+      setSeconds(0);
+      return;
     }
-  }, [seconds, timeLeft, endRound]);
 
-  useEffect(() => {
-    setSeconds(timeLeft);
-  }, [timeLeft]);
+    let raf: number;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((roundEndsAt - Date.now()) / 1000));
+      setSeconds((prev) => (prev !== remaining ? remaining : prev));
 
-  useEffect(() => {
-    if (seconds <= 0) return;
-    const timer = setInterval(() => {
-      setSeconds((s) => Math.max(0, s - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [seconds]);
+      if (remaining > 0) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        // Fire endRound only in mock mode (server handles it when connected)
+        endRoundRef.current();
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [roundEndsAt]);
 
   if (!room || !player) return null;
 
@@ -139,8 +149,10 @@ export default function GameScreen() {
               <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">
                 Guess the word
               </p>
-              <p className="text-sm text-gray-500">
-                {currentWord && `_ `.repeat(currentWord.length).trim()}
+              <p className="text-2xl font-black text-blue-950 tracking-[0.25em] select-none">
+                {(wordLength ?? currentWord?.length)
+                  ? '_ '.repeat(wordLength ?? currentWord!.length).trim()
+                  : ''}
               </p>
             </div>
           )}

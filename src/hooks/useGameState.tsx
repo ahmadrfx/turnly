@@ -36,8 +36,9 @@ interface GameState {
   player: Player | null;
   nickname: string;
   currentWord: string | null;
+  wordLength: number | null;
   currentRound: number;
-  timeLeft: number;
+  roundEndsAt: number | null;
   roundResult: RoundResultData | null;
   connectionStatus: ConnectionStatus;
 }
@@ -82,8 +83,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     player: null,
     nickname: '',
     currentWord: null,
+    wordLength: null,
     currentRound: 1,
-    timeLeft: 0,
+    roundEndsAt: null,
     roundResult: null,
     connectionStatus: 'disconnected',
   });
@@ -125,8 +127,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
           room: s.room ? { ...s.room, players: newPlayers } : s.room,
           player: updatedPlayer,
           currentWord: data.drawerId === s.player?.sessionId && data.word ? data.word : null,
+          wordLength: data.wordLength ?? null,
           currentRound: data.round ?? 1,
-          timeLeft: data.timeLeft ?? 80,
+          roundEndsAt: data.roundEndsAt ?? null,
           roundResult: null,
         };
       });
@@ -137,7 +140,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         ...s,
         phase: 'round-result',
         roundResult: data,
-        timeLeft: 0,
+        roundEndsAt: null,
       }));
     });
 
@@ -154,8 +157,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
           room: s.room ? { ...s.room, players: newPlayers } : s.room,
           player: updatedPlayer,
           currentWord: data.drawerId === s.player?.sessionId && data.word ? data.word : null,
+          wordLength: data.wordLength ?? null,
           currentRound: data.round ?? s.currentRound + 1,
-          timeLeft: data.timeLeft ?? 80,
+          roundEndsAt: data.roundEndsAt ?? null,
           roundResult: null,
         };
       });
@@ -166,7 +170,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         ...s,
         phase: 'game-over',
         currentWord: null,
-        timeLeft: 0,
+        wordLength: null,
+        roundEndsAt: null,
       }));
     });
 
@@ -323,7 +328,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         room: { ...s.room, state: 'drawing', players },
         currentWord: pickWord(),
         currentRound: 1,
-        timeLeft: s.room.settings.roundTime,
+        roundEndsAt: Date.now() + s.room.settings.roundTime * 1000,
         roundResult: null,
       };
     });
@@ -345,7 +350,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         ...s,
         phase: 'round-result',
         roundResult: { word: s.currentWord, drawerId, playerScores },
-        timeLeft: 0,
+        roundEndsAt: null,
       };
     });
   }, [isConnected]);
@@ -366,7 +371,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const next = s.currentRound + 1;
 
       if (next > totalRounds) {
-        return { ...s, phase: 'game-over', currentRound: totalRounds, timeLeft: 0, currentWord: null, roundResult: null };
+        return { ...s, phase: 'game-over', currentRound: totalRounds, roundEndsAt: null, currentWord: null, roundResult: null };
       }
 
       const currentDrawerIdx = s.room.players.findIndex((p) => p.isDrawer);
@@ -383,7 +388,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         room: { ...s.room, players },
         currentWord: pickWord(),
         currentRound: next,
-        timeLeft: s.room.settings.roundTime,
+        roundEndsAt: Date.now() + s.room.settings.roundTime * 1000,
         roundResult: null,
       };
     });
@@ -399,8 +404,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       room: null,
       player: null,
       currentWord: null,
+      wordLength: null,
       currentRound: 1,
-      timeLeft: 0,
+      roundEndsAt: null,
       roundResult: null,
     }));
   }, [isConnected]);
@@ -420,8 +426,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     player: state.player,
     nickname: state.nickname,
     currentWord: state.currentWord,
+    wordLength: state.wordLength,
     currentRound: state.currentRound,
-    timeLeft: state.timeLeft,
+    roundEndsAt: state.roundEndsAt,
     roundResult: state.roundResult,
     connectionStatus: state.connectionStatus,
     setNickname,
