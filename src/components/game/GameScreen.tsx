@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useGame } from '../../hooks/useGameState';
+import { useToast } from '../ui/Toast';
 import type { Stroke } from '../../types/game';
 import PlayerScoreboard from './PlayerScoreboard';
 import DrawingCanvas from '../canvas/DrawingCanvas';
@@ -11,6 +12,7 @@ const SIZES = [2, 4, 6, 10];
 
 export default function GameScreen() {
   const { room, player, currentWord, currentRound, timeLeft, wordLength, leaveRoom, endRound } = useGame();
+  const { toast } = useToast();
   const [seconds, setSeconds] = useState(timeLeft);
   const [activeColor, setActiveColor] = useState('#000');
   const [activeSize, setActiveSize] = useState(4);
@@ -92,7 +94,11 @@ export default function GameScreen() {
 
   const handleSendGuess = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!guessInput.trim() || !player) return;
+    if (!player) return;
+    if (!guessInput.trim()) {
+      toast({ message: 'Type something first!', icon: '✏️', color: '#ff8822' });
+      return;
+    }
 
     const text = guessInput.trim();
     setGuessInput('');
