@@ -53,6 +53,7 @@ interface GameMode {
   color: string;
   minPlayers: number;
   maxPlayers: number;
+  available: boolean;
   defaultSettings: RoomSettings;
 }
 

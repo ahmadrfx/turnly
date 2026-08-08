@@ -5,12 +5,29 @@ import GameScreen from './components/game/GameScreen';
 import RoundResultScreen from './components/game/RoundResultScreen';
 import GameOverScreen from './components/game/GameOverScreen';
 import { GameProvider, useGame } from './hooks/useGameState';
+import { ToastProvider, useToast } from './components/ui/Toast';
+import { gameModes } from './data/gameModes';
 
 function HubPage() {
   const [selectedMode, setSelectedMode] = useState('draw-guess');
   const [roomCode, setRoomCode] = useState('');
   const { createRoom, joinRoom, nickname, setNickname, connectionStatus } = useGame();
   const [nameInput, setNameInput] = useState(nickname || '');
+  const { toast } = useToast();
+
+  const handleSelectMode = (id: string) => {
+    const mode = gameModes.find((m) => m.id === id);
+    if (!mode?.available) {
+      toast({
+        message: `${mode?.name ?? 'This mode'} is coming soon!`,
+        subtitle: "We're still building it — stay tuned.",
+        icon: mode?.icon,
+        color: mode?.color,
+      });
+      return;
+    }
+    setSelectedMode(id);
+  };
 
   const handleNewGame = () => {
     const name = nameInput || 'Player';
@@ -67,7 +84,7 @@ function HubPage() {
       <div className="w-full sm:max-w-sm sm:mx-auto">
         <AvailableGames
           selectedModeId={selectedMode}
-          onSelectMode={setSelectedMode}
+          onSelectMode={handleSelectMode}
         />
       </div>
 
@@ -160,18 +177,20 @@ function AppContent() {
 export default function App() {
   return (
     <GameProvider>
-      <div className="min-h-screen flex flex-col bg-[#cedceb]"
-        style={{
-          backgroundImage: `
-            radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.5) 0%, transparent 60%),
-            linear-gradient(rgba(0,0,0,0.03) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(0,0,0,0.03) 1px, transparent 1px)
-          `,
-          backgroundSize: '100% 100%, 20px 20px, 20px 20px',
-        }}
-      >
-        <AppContent />
-      </div>
+      <ToastProvider>
+        <div className="min-h-screen flex flex-col bg-[#cedceb]"
+          style={{
+            backgroundImage: `
+              radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.5) 0%, transparent 60%),
+              linear-gradient(rgba(0,0,0,0.03) 1px, transparent 1px),
+              linear-gradient(90deg, rgba(0,0,0,0.03) 1px, transparent 1px)
+            `,
+            backgroundSize: '100% 100%, 20px 20px, 20px 20px',
+          }}
+        >
+          <AppContent />
+        </div>
+      </ToastProvider>
     </GameProvider>
   );
 }

@@ -9,6 +9,7 @@ export const gameModes: GameMode[] = [
     color: '#56a366',
     minPlayers: 2,
     maxPlayers: 8,
+    available: true,
     defaultSettings: {
       roundTime: 80,
       roundsCount: 3,
@@ -26,6 +27,7 @@ export const gameModes: GameMode[] = [
     color: '#ff9900',
     minPlayers: 2,
     maxPlayers: 6,
+    available: false,
     defaultSettings: {
       roundTime: 30,
       roundsCount: 5,
@@ -43,6 +45,7 @@ export const gameModes: GameMode[] = [
     color: '#7c3aed',
     minPlayers: 3,
     maxPlayers: 10,
+    available: false,
     defaultSettings: {
       roundTime: 60,
       roundsCount: 4,
