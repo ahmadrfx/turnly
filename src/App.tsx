@@ -35,7 +35,7 @@ function HubPage() {
     createRoom(selectedMode, name);
   };
 
-  const handleJoin = (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomCode || roomCode.length < 4) {
       toast({
@@ -44,9 +44,26 @@ function HubPage() {
       });
       return;
     }
+    if (connectionStatus !== 'connected') {
+      toast({
+        message: 'Not connected to server',
+        subtitle: 'Wait for the connection indicator to turn green, then try again.',
+        icon: '🔌',
+        color: '#e04040',
+      });
+      return;
+    }
     const name = nameInput || 'Player';
     setNickname(name);
-    joinRoom(roomCode, name);
+    const ok = await joinRoom(roomCode, name);
+    if (!ok) {
+      toast({
+        message: 'Could not join room',
+        subtitle: 'The room may no longer exist, be full, or the code is wrong.',
+        icon: '🚫',
+        color: '#e04040',
+      });
+    }
   };
 
   return (

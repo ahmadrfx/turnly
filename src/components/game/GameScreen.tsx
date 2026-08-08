@@ -11,9 +11,9 @@ const COLORS = ['#000', '#fff', '#e04040', '#56a366', '#2ea0d0', '#d0a020', '#ff
 const SIZES = [2, 4, 6, 10];
 
 export default function GameScreen() {
-  const { room, player, currentWord, currentRound, timeLeft, wordLength, leaveRoom, endRound } = useGame();
+  const { room, player, currentWord, currentRound, roundEndsAt, wordLength, leaveRoom, endRound } = useGame();
   const { toast } = useToast();
-  const [seconds, setSeconds] = useState(timeLeft);
+  const [seconds, setSeconds] = useState(0);
   const [activeColor, setActiveColor] = useState('#000');
   const [activeSize, setActiveSize] = useState(4);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
@@ -25,40 +25,46 @@ export default function GameScreen() {
   const isDrawer = player?.isDrawer ?? false;
   const totalRounds = room?.settings.roundsCount ?? 1;
   const hintsEnabled = room?.settings.hintsEnabled ?? false;
-  const hintRevealedRef = useRef(0);
-
   // Reset hint display when round changes
   useEffect(() => {
     setHintDisplay(null);
-    hintRevealedRef.current = 0;
   }, [currentRound]);
 
-  // Compute hints based on countdown timer — reveals one letter every 30s elapsed
+  // Compute hints based on countdown timer — reveals one letter every 30s elapsed.
+  // Uses roundEndsAt directly (not the `seconds` state) so the calculation is correct
+  // on the very first render, before requestAnimationFrame has fired.
+  // Tracks revealed count from the actual hintDisplay state (not a ref) so it
+  // never drifts — even if React batches renders or the effect skips a tick.
   useEffect(() => {
-    if (!hintsEnabled || !currentWord || isDrawer) return;
+    console.log('[Hint] tick:', { hintsEnabled, currentWord, isDrawer, roundEndsAt, hintDisplay });
+    if (!hintsEnabled || !currentWord || isDrawer || roundEndsAt === null) return;
 
     const roundTime = room?.settings.roundTime ?? 80;
-    const elapsed = roundTime - seconds;
+    const remaining = Math.max(0, Math.ceil((roundEndsAt - Date.now()) / 1000));
+    const elapsed = roundTime - remaining;
     const targetReveals = Math.floor(elapsed / 30);
 
     if (targetReveals === 0) return;
-    if (targetReveals <= hintRevealedRef.current) return;
 
-    // Build current display: use existing hintDisplay or all underscores
+    // Count how many letters are already revealed in the current display
     const chars = currentWord.split('');
     const currentDisplay = hintDisplay
       ? hintDisplay.replace(/ /g, '').split('')
       : chars.map(() => '_');
-    const unrevealed = chars.map((_, i) => i).filter((i) => currentDisplay[i] === '_');
+    const revealedCount = currentDisplay.filter((ch) => ch !== '_').length;
 
+    // Don't reveal more than the target or more than the word length
+    if (revealedCount >= targetReveals || revealedCount >= chars.length) return;
+
+    // Reveal one more random unrevealed letter
+    const unrevealed = chars.map((_, i) => i).filter((i) => currentDisplay[i] === '_');
     if (unrevealed.length === 0) return;
 
     const pick = unrevealed[Math.floor(Math.random() * unrevealed.length)];
     const newDisplay = chars.map((c, i) => (i === pick ? c : currentDisplay[i]));
 
-    hintRevealedRef.current = targetReveals;
     setHintDisplay(newDisplay.join(' '));
-  }, [seconds, hintsEnabled, currentWord, isDrawer, hintDisplay, currentRound, room?.settings.roundTime]);
+  }, [seconds, hintsEnabled, currentWord, isDrawer, hintDisplay, currentRound, room?.settings.roundTime, roundEndsAt]);
 
   const handleStrokeAdd = (stroke: Stroke) => {
     setStrokes((s) => [...s, stroke]);
@@ -127,23 +133,37 @@ export default function GameScreen() {
     setStrokes([]);
   };
 
+  // Timer: compute seconds from the server's absolute deadline.
+  // All clients share the same roundEndsAt, so everyone's countdown stays in sync
+  // regardless of network latency, setInterval drift, or tab throttling.
+  const endRoundRef = useRef(endRound);
+  endRoundRef.current = endRound;
+
   useEffect(() => {
-    if (seconds <= 0 && timeLeft > 0) {
-      endRound();
+    if (roundEndsAt === null) {
+      setSeconds(0);
+      return;
     }
-  }, [seconds, timeLeft, endRound]);
 
-  useEffect(() => {
-    setSeconds(timeLeft);
-  }, [timeLeft]);
+    // Set initial seconds synchronously so the first render is correct
+    // (before the first requestAnimationFrame fires).
+    const initial = Math.max(0, Math.ceil((roundEndsAt - Date.now()) / 1000));
+    setSeconds(initial);
 
-  useEffect(() => {
-    if (seconds <= 0) return;
-    const timer = setInterval(() => {
-      setSeconds((s) => Math.max(0, s - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [seconds]);
+    let raf: number;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((roundEndsAt - Date.now()) / 1000));
+      setSeconds((prev) => (prev !== remaining ? remaining : prev));
+
+      if (remaining > 0) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        endRoundRef.current();
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [roundEndsAt]);
 
   if (!room || !player) return null;
 

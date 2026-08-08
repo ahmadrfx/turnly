@@ -39,7 +39,7 @@ interface GameState {
   wordLength: number;
   hintWord: string | null;
   currentRound: number;
-  timeLeft: number;
+  roundEndsAt: number | null;
   roundResult: RoundResultData | null;
   connectionStatus: ConnectionStatus;
 }
@@ -47,7 +47,7 @@ interface GameState {
 interface GameActions {
   setNickname: (name: string) => void;
   createRoom: (modeId: string, name: string) => void;
-  joinRoom: (code: string, name: string) => void;
+  joinRoom: (code: string, name: string) => Promise<boolean>;
   startGame: () => void;
   endRound: () => void;
   nextRound: () => void;
@@ -87,7 +87,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     wordLength: 0,
     hintWord: null,
     currentRound: 1,
-    timeLeft: 0,
+    roundEndsAt: null,
     roundResult: null,
     connectionStatus: 'disconnected',
   });
@@ -132,55 +132,82 @@ export function GameProvider({ children }: { children: ReactNode }) {
           phase: 'drawing',
           room: s.room ? { ...s.room, players: newPlayers } : s.room,
           player: updatedPlayer,
-          currentWord: data.drawerId === s.player?.sessionId && data.word ? data.word : null,
+          currentWord: data.word ?? null,
           wordLength: wordLen,
           hintWord: null,
           currentRound: data.round ?? 1,
-          timeLeft: data.timeLeft ?? 80,
+          roundEndsAt: data.roundEndsAt ?? null,
           roundResult: null,
         };
       });
     });
 
-    const unsubRoundEnded = gameService.on('RoundEnded', (data: RoundResultData) => {
-      setState((s) => ({
-        ...s,
-        phase: 'round-result',
-        roundResult: data,
-        timeLeft: 0,
-      }));
+    const unsubRoundEnded = gameService.on('RoundEnded', (data: any) => {
+      setState((s) => {
+        // Sync player scores from backend (source of truth)
+        const syncedPlayers = data.totalScores
+          ? s.room?.players.map((p) => {
+              const total = data.totalScores.find((ts: any) => ts.playerId === p.sessionId);
+              return total ? { ...p, score: total.score } : p;
+            }) ?? s.room?.players
+          : s.room?.players;
+
+        return {
+          ...s,
+          phase: 'round-result',
+          room: s.room ? { ...s.room, players: syncedPlayers ?? s.room.players } : s.room,
+          roundResult: data,
+          roundEndsAt: null,
+        };
+      });
     });
 
     const unsubNewRound = gameService.on('NewRound', (data: any) => {
       const wordLen = data.wordLength ?? (data.word ? data.word.length : 0);
       setState((s) => {
-        const newPlayers = s.room?.players.map((p) => ({
-          ...p,
-          isDrawer: p.sessionId === data.drawerId,
-        })) ?? [];
+        // Accumulate scores from round result into player totals
+        const newPlayers = s.room?.players.map((p) => {
+          const roundScore = s.roundResult?.playerScores?.find((ps: any) => ps.playerId === p.sessionId)?.score ?? 0;
+          return {
+            ...p,
+            isDrawer: p.sessionId === data.drawerId,
+            score: p.score + roundScore,
+          };
+        }) ?? [];
         const updatedPlayer = newPlayers.find((p) => p.sessionId === s.player?.sessionId) ?? s.player;
         return {
           ...s,
           phase: 'drawing',
           room: s.room ? { ...s.room, players: newPlayers } : s.room,
           player: updatedPlayer,
-          currentWord: data.drawerId === s.player?.sessionId && data.word ? data.word : null,
+          currentWord: data.word ?? null,
           wordLength: wordLen,
           hintWord: null,
           currentRound: data.round ?? s.currentRound + 1,
-          timeLeft: data.timeLeft ?? 80,
+          roundEndsAt: data.roundEndsAt ?? null,
           roundResult: null,
         };
       });
     });
 
-    const unsubGameEnded = gameService.on('GameEnded', () => {
-      setState((s) => ({
-        ...s,
-        phase: 'game-over',
-        currentWord: null,
-        timeLeft: 0,
-      }));
+    const unsubGameEnded = gameService.on('GameEnded', (data: any) => {
+      setState((s) => {
+        // Sync final scores from backend (source of truth)
+        const finalPlayers = data?.players
+          ? s.room?.players.map((p) => {
+              const final = data.players.find((fp: any) => fp.sessionId === p.sessionId);
+              return final ? { ...p, score: final.score } : p;
+            }) ?? s.room?.players
+          : s.room?.players;
+
+        return {
+          ...s,
+          phase: 'game-over',
+          room: s.room ? { ...s.room, players: finalPlayers ?? s.room.players } : s.room,
+          currentWord: null,
+          roundEndsAt: null,
+        };
+      });
     });
 
     const unsubPlayerJoined = gameService.on('PlayerJoined', (player: Player) => {
@@ -271,6 +298,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         rounds: [],
         settings: { ...mode!.defaultSettings },
         state: 'lobby',
+        hostSessionId: result.player.sessionId,
       };
       setState((s) => ({
         ...s,
@@ -291,23 +319,33 @@ export function GameProvider({ children }: { children: ReactNode }) {
       rounds: [],
       settings: { ...mode.defaultSettings },
       state: 'lobby',
+      hostSessionId: host.sessionId,
     };
     setState((s) => ({ ...s, phase: 'lobby', room, player: host }));
   }, [isConnected]);
 
-  const joinRoom = useCallback(async (code: string, name: string) => {
+  const joinRoom = useCallback(async (code: string, name: string): Promise<boolean> => {
     if (isConnected) {
-      const result = await gameService.joinRoom(code, name);
-      if (!result) return;
-      setState((s) => ({
-        ...s,
-        phase: 'lobby',
-        room: result.room,
-        player: result.player,
-      }));
-      return;
+      try {
+        const result = await gameService.joinRoom(code, name);
+        if (!result) {
+          console.warn('[joinRoom] Server returned null — room may not exist or be full.');
+          return false;
+        }
+        setState((s) => ({
+          ...s,
+          phase: 'lobby',
+          room: result.room,
+          player: result.player,
+        }));
+        return true;
+      } catch (err) {
+        console.error('[joinRoom] Failed:', err);
+        return false;
+      }
     }
 
+    // Mock mode (offline) — create a local-only room for testing
     const joiner = createPlayer(name || 'Player');
     const room: Room = {
       code,
@@ -315,8 +353,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       rounds: [],
       settings: { roundTime: 80, roundsCount: 3, maxPlayers: 8, wordDifficulty: 'medium', hintsEnabled: true, customWords: [] },
       state: 'lobby',
+      hostSessionId: '',
     };
     setState((s) => ({ ...s, phase: 'lobby', room, player: joiner }));
+    return true;
   }, [isConnected]);
 
   const startGame = useCallback(async () => {
@@ -352,7 +392,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         wordLength: word.length,
         hintWord: null,
         currentRound: 1,
-        timeLeft: s.room.settings.roundTime,
+        roundEndsAt: Date.now() + s.room.settings.roundTime * 1000,
         roundResult: null,
       };
     });
@@ -374,7 +414,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         ...s,
         phase: 'round-result',
         roundResult: { word: s.currentWord, drawerId, playerScores },
-        timeLeft: 0,
+        roundEndsAt: null,
       };
     });
   }, [isConnected]);
@@ -395,7 +435,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const next = s.currentRound + 1;
 
       if (next > totalRounds) {
-        return { ...s, phase: 'game-over', currentRound: totalRounds, timeLeft: 0, currentWord: null, wordLength: 0, hintWord: null, roundResult: null };
+        return { ...s, phase: 'game-over', currentRound: totalRounds, roundEndsAt: null, currentWord: null, wordLength: 0, hintWord: null, roundResult: null };
       }
 
       const newWord = pickWord();
@@ -415,7 +455,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         wordLength: newWord.length,
         hintWord: null,
         currentRound: next,
-        timeLeft: s.room.settings.roundTime,
+        roundEndsAt: Date.now() + s.room.settings.roundTime * 1000,
         roundResult: null,
       };
     });
@@ -434,7 +474,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       wordLength: 0,
       hintWord: null,
       currentRound: 1,
-      timeLeft: 0,
+      roundEndsAt: null,
       roundResult: null,
     }));
   }, [isConnected]);
@@ -457,7 +497,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     wordLength: state.wordLength,
     hintWord: state.hintWord,
     currentRound: state.currentRound,
-    timeLeft: state.timeLeft,
+    roundEndsAt: state.roundEndsAt,
     roundResult: state.roundResult,
     connectionStatus: state.connectionStatus,
     setNickname,

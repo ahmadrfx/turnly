@@ -12,6 +12,7 @@ interface Room {
   rounds: Round[];
   settings: RoomSettings;
   state: GamePhase;
+  hostSessionId: string;
 }
 
 interface Round {

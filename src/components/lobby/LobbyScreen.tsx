@@ -12,7 +12,7 @@ export default function LobbyScreen() {
 
   if (!room || !player) return null;
 
-  const isHost = room.players[0]?.sessionId === player.sessionId;
+  const isHost = room.hostSessionId === player.sessionId;
 
   // Find the minimum players for the current game mode by matching settings
   const mode = gameModes.find((m) => m.available && m.defaultSettings.roundTime === room.settings.roundTime);
