@@ -36,6 +36,8 @@ interface GameState {
   player: Player | null;
   nickname: string;
   currentWord: string | null;
+  wordLength: number;
+  hintWord: string | null;
   currentRound: number;
   timeLeft: number;
   roundResult: RoundResultData | null;
@@ -82,6 +84,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     player: null,
     nickname: '',
     currentWord: null,
+    wordLength: 0,
+    hintWord: null,
     currentRound: 1,
     timeLeft: 0,
     roundResult: null,
@@ -96,7 +100,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const connect = async () => {
       setState((s) => ({ ...s, connectionStatus: 'connecting' }));
       try {
-        await gameService.connect(SERVER_URL, SESSION_ID);
+        await gameService.connect(SERVER_URL, SESSION_ID, (status) => {
+          setState((s) => ({ ...s, connectionStatus: status }));
+        });
         if (!cancelled) setState((s) => ({ ...s, connectionStatus: 'connected' }));
       } catch {
         if (!cancelled) setState((s) => ({ ...s, connectionStatus: 'disconnected' }));
@@ -107,12 +113,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      gameService.disconnect();
     };
   }, []);
 
   useEffect(() => {
     const unsubGameStarted = gameService.on('GameStarted', (data: any) => {
       console.log('SignalR: GameStarted event received:', data);
+      const wordLen = data.wordLength ?? (data.word ? data.word.length : 0);
       setState((s) => {
         const newPlayers = s.room?.players.map((p) => ({
           ...p,
@@ -125,6 +133,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
           room: s.room ? { ...s.room, players: newPlayers } : s.room,
           player: updatedPlayer,
           currentWord: data.drawerId === s.player?.sessionId && data.word ? data.word : null,
+          wordLength: wordLen,
+          hintWord: null,
           currentRound: data.round ?? 1,
           timeLeft: data.timeLeft ?? 80,
           roundResult: null,
@@ -142,6 +152,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
 
     const unsubNewRound = gameService.on('NewRound', (data: any) => {
+      const wordLen = data.wordLength ?? (data.word ? data.word.length : 0);
       setState((s) => {
         const newPlayers = s.room?.players.map((p) => ({
           ...p,
@@ -154,6 +165,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
           room: s.room ? { ...s.room, players: newPlayers } : s.room,
           player: updatedPlayer,
           currentWord: data.drawerId === s.player?.sessionId && data.word ? data.word : null,
+          wordLength: wordLen,
+          hintWord: null,
           currentRound: data.round ?? s.currentRound + 1,
           timeLeft: data.timeLeft ?? 80,
           roundResult: null,
@@ -311,8 +324,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (isConnected) {
       try {
         console.log('Invoking gameService.startGame()...');
-        await gameService.startGame();
-        console.log('gameService.startGame() invocation completed.');
+        const result = await gameService.startGame();
+        console.log('gameService.startGame() result:', result);
+        if (!result.success) {
+          console.error('Server refused to start game:', result.error);
+          // TODO: show this error to the user via a toast/notification
+          return;
+        }
       } catch (err) {
         console.error('Error in gameService.startGame():', err);
       }
@@ -321,6 +339,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
     setState((s) => {
       if (!s.room || !s.player) return s;
+      const word = pickWord();
       const players = s.room.players.map((p) => ({
         ...p,
         isDrawer: p.sessionId === s.player!.sessionId,
@@ -329,7 +348,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
         ...s,
         phase: 'drawing',
         room: { ...s.room, state: 'drawing', players },
-        currentWord: pickWord(),
+        currentWord: word,
+        wordLength: word.length,
+        hintWord: null,
         currentRound: 1,
         timeLeft: s.room.settings.roundTime,
         roundResult: null,
@@ -374,9 +395,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const next = s.currentRound + 1;
 
       if (next > totalRounds) {
-        return { ...s, phase: 'game-over', currentRound: totalRounds, timeLeft: 0, currentWord: null, roundResult: null };
+        return { ...s, phase: 'game-over', currentRound: totalRounds, timeLeft: 0, currentWord: null, wordLength: 0, hintWord: null, roundResult: null };
       }
 
+      const newWord = pickWord();
       const currentDrawerIdx = s.room.players.findIndex((p) => p.isDrawer);
       const nextDrawerIdx = (currentDrawerIdx + 1) % s.room.players.length;
       const players = s.room.players.map((p, i) => ({
@@ -389,7 +411,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
         ...s,
         phase: 'drawing',
         room: { ...s.room, players },
-        currentWord: pickWord(),
+        currentWord: newWord,
+        wordLength: newWord.length,
+        hintWord: null,
         currentRound: next,
         timeLeft: s.room.settings.roundTime,
         roundResult: null,
@@ -407,6 +431,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       room: null,
       player: null,
       currentWord: null,
+      wordLength: 0,
+      hintWord: null,
       currentRound: 1,
       timeLeft: 0,
       roundResult: null,
@@ -428,6 +454,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     player: state.player,
     nickname: state.nickname,
     currentWord: state.currentWord,
+    wordLength: state.wordLength,
+    hintWord: state.hintWord,
     currentRound: state.currentRound,
     timeLeft: state.timeLeft,
     roundResult: state.roundResult,

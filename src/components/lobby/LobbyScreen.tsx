@@ -1,20 +1,40 @@
 import PlayerList from './PlayerList';
 import RoomSettingsPanel from './RoomSettings';
 import { useGame } from '../../hooks/useGameState';
+import { useToast } from '../ui/Toast';
+import { gameModes } from '../../data/gameModes';
 import { useState } from 'react';
 
 export default function LobbyScreen() {
   const { room, player, leaveRoom, startGame, updateSettings } = useGame();
   const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
 
   if (!room || !player) return null;
 
   const isHost = room.players[0]?.sessionId === player.sessionId;
 
+  // Find the minimum players for the current game mode by matching settings
+  const mode = gameModes.find((m) => m.available && m.defaultSettings.roundTime === room.settings.roundTime);
+  const minPlayers = mode?.minPlayers ?? 2;
+
   const handleCopy = () => {
     navigator.clipboard.writeText(room.code);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
+  };
+
+  const handleStartGame = () => {
+    if (room.players.length < minPlayers) {
+      toast({
+        message: `Need at least ${minPlayers} players to start`,
+        subtitle: `${minPlayers - room.players.length} more ${minPlayers - room.players.length === 1 ? 'player' : 'players'} needed. Share the room code!`,
+        icon: '👥',
+        color: '#ff8822',
+      });
+      return;
+    }
+    startGame();
   };
 
   return (
@@ -90,7 +110,7 @@ export default function LobbyScreen() {
       {/* Start Game */}
       {isHost && (
         <button
-          onClick={startGame}
+          onClick={handleStartGame}
           className="
             w-48 h-14 sm:w-52 sm:h-16 mx-auto
             relative rounded-full select-none cursor-pointer

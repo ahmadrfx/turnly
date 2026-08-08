@@ -37,7 +37,13 @@ function HubPage() {
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!roomCode || roomCode.length < 4) return;
+    if (!roomCode || roomCode.length < 4) {
+      toast({
+        message: 'Enter a room code to join',
+        subtitle: 'Ask the host for the 4-letter code.',
+      });
+      return;
+    }
     const name = nameInput || 'Player';
     setNickname(name);
     joinRoom(roomCode, name);

@@ -5,12 +5,17 @@ type Callback<T> = (data: T) => void;
 
 class GameService {
   private connection: signalR.HubConnection | null = null;
+  private onStatusChange: ((status: 'connecting' | 'connected' | 'disconnected') => void) | null = null;
 
   get isConnected(): boolean {
     return this.connection?.state === signalR.HubConnectionState.Connected;
   }
 
-  async connect(serverUrl: string, sessionId: string): Promise<void> {
+  async connect(
+    serverUrl: string,
+    sessionId: string,
+    onStatusChange?: (status: 'connecting' | 'connected' | 'disconnected') => void
+  ): Promise<void> {
     if (this.connection) {
       if (this.connection.state === signalR.HubConnectionState.Connected ||
           this.connection.state === signalR.HubConnectionState.Connecting ||
@@ -19,11 +24,25 @@ class GameService {
       }
     }
 
+    this.onStatusChange = onStatusChange ?? null;
+
     this.connection = new signalR.HubConnectionBuilder()
       .withUrl(`${serverUrl}/gamehub?sessionId=${sessionId}`)
       .withAutomaticReconnect()
       .configureLogging(signalR.LogLevel.Information)
       .build();
+
+    this.connection.onreconnecting(() => {
+      this.onStatusChange?.('connecting');
+    });
+
+    this.connection.onreconnected(() => {
+      this.onStatusChange?.('connected');
+    });
+
+    this.connection.onclose(() => {
+      this.onStatusChange?.('disconnected');
+    });
 
     await this.connection.start();
   }
@@ -48,7 +67,7 @@ class GameService {
     return this.connection!.invoke('JoinRoom', roomCode, nickname);
   }
 
-  async startGame(): Promise<void> {
+  async startGame(): Promise<{ success: boolean; error: string | null }> {
     return this.connection!.invoke('StartGame');
   }
 

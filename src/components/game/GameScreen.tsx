@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useGame } from '../../hooks/useGameState';
 import type { Stroke } from '../../types/game';
 import PlayerScoreboard from './PlayerScoreboard';
@@ -10,7 +10,7 @@ const COLORS = ['#000', '#fff', '#e04040', '#56a366', '#2ea0d0', '#d0a020', '#ff
 const SIZES = [2, 4, 6, 10];
 
 export default function GameScreen() {
-  const { room, player, currentWord, currentRound, timeLeft, leaveRoom, endRound } = useGame();
+  const { room, player, currentWord, currentRound, timeLeft, wordLength, leaveRoom, endRound } = useGame();
   const [seconds, setSeconds] = useState(timeLeft);
   const [activeColor, setActiveColor] = useState('#000');
   const [activeSize, setActiveSize] = useState(4);
@@ -18,9 +18,45 @@ export default function GameScreen() {
   const [liveStroke, setLiveStroke] = useState<Stroke | null>(null);
   const [guessInput, setGuessInput] = useState('');
   const [guesses, setGuesses] = useState<Array<{ playerId: string; text: string; isCorrect: boolean; nickname: string }>>([]);
+  const [hintDisplay, setHintDisplay] = useState<string | null>(null);
 
   const isDrawer = player?.isDrawer ?? false;
   const totalRounds = room?.settings.roundsCount ?? 1;
+  const hintsEnabled = room?.settings.hintsEnabled ?? false;
+  const hintRevealedRef = useRef(0);
+
+  // Reset hint display when round changes
+  useEffect(() => {
+    setHintDisplay(null);
+    hintRevealedRef.current = 0;
+  }, [currentRound]);
+
+  // Compute hints based on countdown timer — reveals one letter every 30s elapsed
+  useEffect(() => {
+    if (!hintsEnabled || !currentWord || isDrawer) return;
+
+    const roundTime = room?.settings.roundTime ?? 80;
+    const elapsed = roundTime - seconds;
+    const targetReveals = Math.floor(elapsed / 30);
+
+    if (targetReveals === 0) return;
+    if (targetReveals <= hintRevealedRef.current) return;
+
+    // Build current display: use existing hintDisplay or all underscores
+    const chars = currentWord.split('');
+    const currentDisplay = hintDisplay
+      ? hintDisplay.replace(/ /g, '').split('')
+      : chars.map(() => '_');
+    const unrevealed = chars.map((_, i) => i).filter((i) => currentDisplay[i] === '_');
+
+    if (unrevealed.length === 0) return;
+
+    const pick = unrevealed[Math.floor(Math.random() * unrevealed.length)];
+    const newDisplay = chars.map((c, i) => (i === pick ? c : currentDisplay[i]));
+
+    hintRevealedRef.current = targetReveals;
+    setHintDisplay(newDisplay.join(' '));
+  }, [seconds, hintsEnabled, currentWord, isDrawer, hintDisplay, currentRound, room?.settings.roundTime]);
 
   const handleStrokeAdd = (stroke: Stroke) => {
     setStrokes((s) => [...s, stroke]);
@@ -46,7 +82,10 @@ export default function GameScreen() {
 
   useEffect(() => {
     const unsub = gameService.on('GuessReceived', (guess: any) => {
-      setGuesses((g) => [...g, guess]);
+      // Only show incorrect guesses in the chat — correct ones stay silent
+      if (!guess.isCorrect) {
+        setGuesses((g) => [...g, guess]);
+      }
     });
     return unsub;
   }, []);
@@ -62,12 +101,15 @@ export default function GameScreen() {
       gameService.sendGuess(text);
     } else {
       const correct = text.toLowerCase() === (currentWord ?? '').toLowerCase();
-      setGuesses((g) => [...g, {
-        playerId: player.sessionId,
-        text,
-        isCorrect: correct,
-        nickname: player.nickname,
-      }]);
+      // Only show incorrect guesses in chat — correct ones stay silent
+      if (!correct) {
+        setGuesses((g) => [...g, {
+          playerId: player.sessionId,
+          text,
+          isCorrect: false,
+          nickname: player.nickname,
+        }]);
+      }
     }
   };
 
@@ -124,7 +166,7 @@ export default function GameScreen() {
       <div className="flex-1 flex flex-col md:flex-row min-h-0">
         {/* Canvas area */}
         <div className="flex-1 flex flex-col min-h-0 md:min-w-0">
-          {/* Word display (drawer only) */}
+          {/* Word display */}
           {isDrawer ? (
             <div className="text-center py-3 px-4 shrink-0">
               <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">
@@ -139,9 +181,22 @@ export default function GameScreen() {
               <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">
                 Guess the word
               </p>
-              <p className="text-sm text-gray-500">
-                {currentWord && `_ `.repeat(currentWord.length).trim()}
+              <p className={`font-black tracking-[0.15em] select-none ${
+                hintDisplay
+                  ? 'text-[#ff9900] text-xl'
+                  : 'text-gray-400 text-2xl'
+              }`}>
+                {hintDisplay
+                  ? hintDisplay
+                  : wordLength > 0
+                    ? Array.from({ length: wordLength }, () => '_').join(' ')
+                    : ''}
               </p>
+              {hintDisplay && (
+                <p className="text-[9px] text-[#ff9900]/60 font-bold uppercase tracking-widest mt-1 animate-pulse">
+                  Hint revealed
+                </p>
+              )}
             </div>
           )}
 
@@ -232,10 +287,9 @@ export default function GameScreen() {
               </p>
             ) : (
               guesses.map((g, i) => (
-                <div key={i} className={`flex items-center gap-1.5 text-xs ${g.isCorrect ? 'text-[#56a366] font-bold' : 'text-gray-500'}`}>
+                <div key={i} className="flex items-center gap-1.5 text-xs text-gray-500">
                   <span className="font-bold truncate max-w-[80px]">{g.nickname}:</span>
-                  <span className="truncate">{g.isCorrect ? g.text : '...'}</span>
-                  {g.isCorrect && <span className="text-[10px] shrink-0">✓</span>}
+                  <span className="truncate">{g.text}</span>
                 </div>
               ))
             )}
