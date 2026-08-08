@@ -37,6 +37,7 @@ interface GameState {
   nickname: string;
   currentWord: string | null;
   wordLength: number | null;
+  revealedPositions: number[];
   currentRound: number;
   roundEndsAt: number | null;
   roundResult: RoundResultData | null;
@@ -52,6 +53,7 @@ interface GameActions {
   nextRound: () => void;
   leaveRoom: () => void;
   updateSettings: (settings: Partial<RoomSettings>) => void;
+  revealHint: () => void;
 }
 
 const GameContext = createContext<(GameState & GameActions) | null>(null);
@@ -84,6 +86,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     nickname: '',
     currentWord: null,
     wordLength: null,
+    revealedPositions: [],
     currentRound: 1,
     roundEndsAt: null,
     roundResult: null,
@@ -126,8 +129,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
           phase: 'drawing',
           room: s.room ? { ...s.room, players: newPlayers } : s.room,
           player: updatedPlayer,
-          currentWord: data.drawerId === s.player?.sessionId && data.word ? data.word : null,
+          currentWord: data.word ?? null,
           wordLength: data.wordLength ?? null,
+          revealedPositions: [],
           currentRound: data.round ?? 1,
           roundEndsAt: data.roundEndsAt ?? null,
           roundResult: null,
@@ -156,8 +160,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
           phase: 'drawing',
           room: s.room ? { ...s.room, players: newPlayers } : s.room,
           player: updatedPlayer,
-          currentWord: data.drawerId === s.player?.sessionId && data.word ? data.word : null,
+          currentWord: data.word ?? null,
           wordLength: data.wordLength ?? null,
+          revealedPositions: [],
           currentRound: data.round ?? s.currentRound + 1,
           roundEndsAt: data.roundEndsAt ?? null,
           roundResult: null,
@@ -171,6 +176,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         phase: 'game-over',
         currentWord: null,
         wordLength: null,
+        revealedPositions: [],
         roundEndsAt: null,
       }));
     });
@@ -262,6 +268,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         rounds: [],
         settings: { ...mode!.defaultSettings },
         state: 'lobby',
+        hostSessionId: result.player.sessionId,
       };
       setState((s) => ({
         ...s,
@@ -282,6 +289,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       rounds: [],
       settings: { ...mode.defaultSettings },
       state: 'lobby',
+      hostSessionId: host.sessionId,
     };
     setState((s) => ({ ...s, phase: 'lobby', room, player: host }));
   }, [isConnected]);
@@ -306,6 +314,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       rounds: [],
       settings: { roundTime: 80, roundsCount: 3, maxPlayers: 8, wordDifficulty: 'medium', hintsEnabled: true, customWords: [] },
       state: 'lobby',
+      hostSessionId: '',
     };
     setState((s) => ({ ...s, phase: 'lobby', room, player: joiner }));
   }, [isConnected]);
@@ -327,6 +336,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         phase: 'drawing',
         room: { ...s.room, state: 'drawing', players },
         currentWord: pickWord(),
+        revealedPositions: [],
         currentRound: 1,
         roundEndsAt: Date.now() + s.room.settings.roundTime * 1000,
         roundResult: null,
@@ -371,7 +381,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const next = s.currentRound + 1;
 
       if (next > totalRounds) {
-        return { ...s, phase: 'game-over', currentRound: totalRounds, roundEndsAt: null, currentWord: null, roundResult: null };
+        return { ...s, phase: 'game-over', currentRound: totalRounds, roundEndsAt: null, currentWord: null, revealedPositions: [], roundResult: null };
       }
 
       const currentDrawerIdx = s.room.players.findIndex((p) => p.isDrawer);
@@ -387,6 +397,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         phase: 'drawing',
         room: { ...s.room, players },
         currentWord: pickWord(),
+        revealedPositions: [],
         currentRound: next,
         roundEndsAt: Date.now() + s.room.settings.roundTime * 1000,
         roundResult: null,
@@ -405,6 +416,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       player: null,
       currentWord: null,
       wordLength: null,
+      revealedPositions: [],
       currentRound: 1,
       roundEndsAt: null,
       roundResult: null,
@@ -420,6 +432,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
   }, [isConnected]);
 
+  const revealHint = useCallback(() => {
+    setState((s) => {
+      if (!s.currentWord) return s;
+      const unrevealed: number[] = [];
+      for (let i = 0; i < s.currentWord.length; i++) {
+        if (!s.revealedPositions.includes(i)) unrevealed.push(i);
+      }
+      // Keep at least 2 letters hidden so the round stays challenging
+      if (unrevealed.length <= 2) return s;
+      const pick = unrevealed[Math.floor(Math.random() * unrevealed.length)];
+      return { ...s, revealedPositions: [...s.revealedPositions, pick] };
+    });
+  }, []);
+
   const value: GameState & GameActions = {
     phase: state.phase,
     room: state.room,
@@ -427,6 +453,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     nickname: state.nickname,
     currentWord: state.currentWord,
     wordLength: state.wordLength,
+    revealedPositions: state.revealedPositions,
     currentRound: state.currentRound,
     roundEndsAt: state.roundEndsAt,
     roundResult: state.roundResult,
@@ -439,6 +466,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     nextRound,
     leaveRoom,
     updateSettings,
+    revealHint,
   };
 
   return (

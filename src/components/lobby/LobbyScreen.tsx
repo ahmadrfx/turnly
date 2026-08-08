@@ -9,7 +9,7 @@ export default function LobbyScreen() {
 
   if (!room || !player) return null;
 
-  const isHost = room.players[0]?.sessionId === player.sessionId;
+  const isHost = room.hostSessionId === player.sessionId;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(room.code);

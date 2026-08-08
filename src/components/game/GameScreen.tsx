@@ -10,7 +10,7 @@ const COLORS = ['#000', '#fff', '#e04040', '#56a366', '#2ea0d0', '#d0a020', '#ff
 const SIZES = [2, 4, 6, 10];
 
 export default function GameScreen() {
-  const { room, player, currentWord, wordLength, currentRound, roundEndsAt, leaveRoom, endRound } = useGame();
+  const { room, player, currentWord, wordLength, revealedPositions, currentRound, roundEndsAt, leaveRoom, endRound, revealHint } = useGame();
   const [seconds, setSeconds] = useState(0);
   const [activeColor, setActiveColor] = useState('#000');
   const [activeSize, setActiveSize] = useState(4);
@@ -21,6 +21,10 @@ export default function GameScreen() {
 
   const isDrawer = player?.isDrawer ?? false;
   const totalRounds = room?.settings.roundsCount ?? 1;
+  const hintsEnabled = room?.settings.hintsEnabled ?? false;
+  const totalRoundTime = room?.settings.roundTime ?? 0;
+  const HINT_INTERVAL = 30;
+  const triggeredMarksRef = useRef<Set<number>>(new Set());
 
   const handleStrokeAdd = (stroke: Stroke) => {
     setStrokes((s) => [...s, stroke]);
@@ -107,6 +111,18 @@ export default function GameScreen() {
     return () => cancelAnimationFrame(raf);
   }, [roundEndsAt]);
 
+  // Hints: every HINT_INTERVAL seconds of elapsed round time, reveal one hidden letter (guessers only).
+  useEffect(() => {
+    if (!hintsEnabled || isDrawer || !currentWord || seconds <= 0) return;
+
+    const elapsed = totalRoundTime - seconds;
+    const mark = Math.floor(elapsed / HINT_INTERVAL); // 0=0-29s, 1=30-59s, 2=60-89s, ...
+    if (mark >= 1 && !triggeredMarksRef.current.has(mark)) {
+      triggeredMarksRef.current.add(mark);
+      revealHint();
+    }
+  }, [seconds, hintsEnabled, isDrawer, currentWord, totalRoundTime, revealHint]);
+
   if (!room || !player) return null;
 
   return (
@@ -150,9 +166,11 @@ export default function GameScreen() {
                 Guess the word
               </p>
               <p className="text-2xl font-black text-blue-950 tracking-[0.25em] select-none">
-                {(wordLength ?? currentWord?.length)
-                  ? '_ '.repeat(wordLength ?? currentWord!.length).trim()
-                  : ''}
+                {Array.from({ length: wordLength ?? currentWord?.length ?? 0 }, (_, i) => (
+                  <span key={i}>
+                    {revealedPositions.includes(i) ? (currentWord ?? '').charAt(i).toUpperCase() : '_'}
+                  </span>
+                ))}
               </p>
             </div>
           )}
