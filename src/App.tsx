@@ -9,7 +9,7 @@ import { ToastProvider, useToast } from './components/ui/Toast';
 import { gameModes } from './data/gameModes';
 
 function HubPage() {
-  const [selectedMode, setSelectedMode] = useState('draw-guess');
+  const [selectedMode, setSelectedMode] = useState('classic');
   const [roomCode, setRoomCode] = useState('');
   const { createRoom, joinRoom, nickname, setNickname, connectionStatus } = useGame();
   const [nameInput, setNameInput] = useState(nickname || '');

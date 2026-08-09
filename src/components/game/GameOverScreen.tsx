@@ -1,6 +1,7 @@
 import { useGame } from '../../hooks/useGameState';
+import { useToast } from '../ui/Toast';
 
-const colors = ['#ffbb33', '#c0c0c0', '#cd7f32', '#56a366', '#ff8822', '#7c3aed'];
+const colors = ['#56a366', '#ff8822', '#7c3aed', '#e04060', '#2ea0d0', '#d0a020'];
 
 function getMedal(rank: number) {
   if (rank === 0) return '🥇';
@@ -11,13 +12,24 @@ function getMedal(rank: number) {
 
 export default function GameOverScreen() {
   const { room, player, startGame, leaveRoom } = useGame();
+  const { toast } = useToast();
 
   if (!room || !player) return null;
 
   const sorted = [...room.players].sort((a, b) => b.score - a.score);
   const totalRounds = room.settings.roundsCount;
+  const isHost = room.hostSessionId === player.sessionId;
 
   const handlePlayAgain = () => {
+    if (!isHost) {
+      toast({
+        message: 'Only the host can start the game',
+        subtitle: 'Ask the room host to start a new game',
+        icon: '👑',
+        color: '#ff8822',
+      });
+      return;
+    }
     startGame();
   };
 
@@ -45,7 +57,8 @@ export default function GameOverScreen() {
       <div className="w-full space-y-2 max-w-xs">
         {sorted.map((p, i) => {
           const isMe = p.sessionId === player.sessionId;
-          const bg = colors[i % colors.length];
+          const originalIndex = room.players.findIndex((rp) => rp.sessionId === p.sessionId);
+          const bg = colors[originalIndex % colors.length];
           const medal = getMedal(i);
 
           return (

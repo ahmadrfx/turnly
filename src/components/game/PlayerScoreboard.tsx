@@ -12,9 +12,10 @@ export default function PlayerScoreboard({ players, currentPlayerId }: Props) {
 
   return (
     <div className="space-y-1.5">
-      {sorted.map((player, i) => {
+      {sorted.map((player) => {
         const isMe = player.sessionId === currentPlayerId;
-        const bg = colors[i % colors.length];
+        const originalIndex = players.findIndex((p) => p.sessionId === player.sessionId);
+        const bg = colors[originalIndex % colors.length];
 
         return (
           <div

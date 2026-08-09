@@ -124,6 +124,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setState((s) => {
         const newPlayers = s.room?.players.map((p) => ({
           ...p,
+          score: 0, // Reset all scores for the new game
           isDrawer: p.sessionId === data.drawerId,
         })) ?? [];
         const updatedPlayer = newPlayers.find((p) => p.sessionId === s.player?.sessionId) ?? s.player;
@@ -165,15 +166,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const unsubNewRound = gameService.on('NewRound', (data: any) => {
       const wordLen = data.wordLength ?? (data.word ? data.word.length : 0);
       setState((s) => {
-        // Accumulate scores from round result into player totals
-        const newPlayers = s.room?.players.map((p) => {
-          const roundScore = s.roundResult?.playerScores?.find((ps: any) => ps.playerId === p.sessionId)?.score ?? 0;
-          return {
-            ...p,
-            isDrawer: p.sessionId === data.drawerId,
-            score: p.score + roundScore,
-          };
-        }) ?? [];
+        // Scores already synced from server totalScores in RoundEnded — no local addition
+        const newPlayers = s.room?.players.map((p) => ({
+          ...p,
+          isDrawer: p.sessionId === data.drawerId,
+        })) ?? [];
         const updatedPlayer = newPlayers.find((p) => p.sessionId === s.player?.sessionId) ?? s.player;
         return {
           ...s,

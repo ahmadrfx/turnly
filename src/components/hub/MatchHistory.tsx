@@ -36,7 +36,7 @@ export default function MatchHistory({ matches }: Props) {
             >
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl flex items-center justify-center text-lg bg-gray-100">
-                  {match.modeId === 'draw-guess' ? '🎨' : match.modeId === 'quick-draw' ? '⚡' : '🧩'}
+                  {match.modeId === 'classic' ? '🎨' : match.modeId === 'quick-draw' ? '⚡' : '🧩'}
                 </div>
                 <div>
                   <p className="font-bold text-blue-950 text-sm">{match.modeName}</p>

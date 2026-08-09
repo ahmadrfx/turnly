@@ -2,7 +2,7 @@ import type { GameMode } from '../types/game';
 
 export const gameModes: GameMode[] = [
   {
-    id: 'draw-guess',
+    id: 'classic',
     name: 'Draw & Guess',
     description: 'Classic — one draws, everyone guesses',
     icon: '🎨',
