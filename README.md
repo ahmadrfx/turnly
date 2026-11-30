@@ -1,73 +1,66 @@
-# React + TypeScript + Vite
+# Turnly
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+**A real-time party game platform for game night.** Turnly is a skribbl.io-style drawing and guessing game with a few extra modes, built as a React single-page app on top of an ASP.NET Core + SignalR backend.
 
-Currently, two official plugins are available:
+The backend lives in a separate repository. The frontend falls back to an offline mock mode when it can't reach a game server, so the UI can be run without the API.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- **Rooms** — create a room or join with a 4-character code
+- **Three modes** — Draw & Guess, Quick Draw, and Word Challenge
+- **Live rounds** — shared drawing canvas, guess feed, hints, round timer, and scoreboard
+- **Reconnects** — a session ID is persisted so a dropped player can rejoin the same room
+- **Offline mock mode** — play through the UI without a backend
+- **Responsive UI** — Tailwind CSS layout that works from mobile to desktop
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Stack
 
-## Expanding the ESLint configuration
+- React 19 + TypeScript 6
+- Vite 8
+- Tailwind CSS 4
+- ASP.NET Core SignalR client
+- ESLint
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Run locally
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+The app uses `VITE_API_URL` to find the game server. To point it at a local backend:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+# .env.local
+VITE_API_URL=http://localhost:8080
 ```
+
+Without a reachable server, the UI runs in offline mock mode.
+
+## Project structure
+
+```
+src/
+├── components/
+│   ├── canvas/      drawing surface, toolbar, color picker
+│   ├── game/        game board, timer, scoreboard, results
+│   ├── hub/         mode picker and match history
+│   ├── lobby/       room setup and player list
+│   └── ui/          shared primitives
+├── hooks/           game state machine and SignalR lifecycle
+├── services/        SignalR hub client
+├── data/            game mode definitions
+└── types/           shared game types
+```
+
+## How it works
+
+The client connects to a SignalR hub and keeps the room state in React context. Game phases move through `hub → lobby → drawing → round-result → game-over`; the canvas is a pure component that emits stroke arrays, and the server owns the authoritative room state.
+
+## Backend
+
+The game server is an ASP.NET Core + SignalR service with in-memory room state, room management, and live drawing/guessing over WebSockets.
+
+---
+
+Built by [Ahmad Rufai](https://github.com/ahmadrfx).
